@@ -1,0 +1,140 @@
+"""
+AI+硬件协同设计愿景自动化简报生成器
+考核项目主程序
+"""
+
+import os
+import json
+import PyPDF2
+
+
+def read_pdf(pdf_path):
+    """
+    读取PDF文件，返回全部文本内容
+    """
+    text = ""
+    try:
+        # 打开PDF文件（只读二进制模式）
+        with open(pdf_path, 'rb') as file:
+            # 创建PDF读取器对象
+            pdf_reader = PyPDF2.PdfReader(file)
+            
+            # 获取总页数
+            num_pages = len(pdf_reader.pages)
+            print(f"   PDF总页数: {num_pages}")
+            
+            # 逐页读取文本
+            for page_num in range(num_pages):
+                page = pdf_reader.pages[page_num]
+                page_text = page.extract_text()
+                text += page_text + "\n"
+                
+                # 每10页打印一次进度
+                if (page_num + 1) % 10 == 0:
+                    print(f"   已读取 {page_num + 1}/{num_pages} 页")
+                    
+    except FileNotFoundError:
+        print(f"❌ 错误：找不到文件 {pdf_path}")
+        return None
+    except Exception as e:
+        print(f"❌ 读取PDF时出错：{e}")
+        return None
+    
+    print(f"   总字符数: {len(text)}")
+    return text
+
+
+def chunk_text(text, chunk_size=1500, overlap=200):
+    """
+    将长文本切分成小块
+    text: 原始文本
+    chunk_size: 每块最大字符数
+    overlap: 块之间的重叠字符数（保持上下文连贯）
+    """
+    if not text:
+        return []
+    
+    # 按段落分割（优先保持段落完整）
+    paragraphs = text.split('\n')
+    
+    chunks = []
+    current_chunk = ""
+    
+    for para in paragraphs:
+        # 如果单独一个段落就超过chunk_size，强制切分
+        if len(para) > chunk_size:
+            # 先把当前积累的chunk保存
+            if current_chunk:
+                chunks.append(current_chunk)
+                current_chunk = ""
+            
+            # 把这个长段落强行切分
+            for i in range(0, len(para), chunk_size - overlap):
+                chunk_piece = para[i:i + chunk_size]
+                if chunk_piece:
+                    chunks.append(chunk_piece)
+            continue
+        
+        # 如果加上当前段落会超过chunk_size，先保存当前chunk
+        if len(current_chunk) + len(para) + 1 > chunk_size:
+            if current_chunk:
+                chunks.append(current_chunk)
+                # 保留重叠部分：从上一个chunk末尾取overlap个字符
+                if overlap > 0 and len(current_chunk) > overlap:
+                    current_chunk = current_chunk[-overlap:] + "\n" + para
+                else:
+                    current_chunk = para
+            else:
+                current_chunk = para
+        else:
+            # 还没超过限制，继续累加
+            if current_chunk:
+                current_chunk += "\n" + para
+            else:
+                current_chunk = para
+    
+    # 保存最后一个chunk
+    if current_chunk:
+        chunks.append(current_chunk)
+    
+    print(f"   切分完成，共 {len(chunks)} 个文本块")
+    return chunks
+
+
+def main():
+    """
+    主函数：依次执行三个模块
+    """
+    print("=== AI+硬件简报生成器启动 ===")
+    
+    # 设置文件路径
+    pdf_path = "data/AI_HW_2035.pdf"
+    
+    # 模块1：文档加载与预处理
+    print("\n[模块1] 正在读取PDF...")
+    full_text = read_pdf(pdf_path)
+    
+    if full_text is None:
+        print("❌ 程序终止：无法读取PDF文件")
+        return
+    
+    print("\n[模块1] 正在切分文本...")
+    chunks = chunk_text(full_text, chunk_size=1500, overlap=200)
+    
+    # 打印前3个chunk的预览（用于调试）
+    print("\n[预览] 前3个文本块开头：")
+    for i, chunk in enumerate(chunks[:3]):
+        preview = chunk[:100].replace('\n', ' ')
+        print(f"  块{i+1}: {preview}...")
+    
+    print("\n✅ 模块1完成")
+    print(f"   PDF路径: {pdf_path}")
+    print(f"   文本总长度: {len(full_text)} 字符")
+    print(f"   切分块数: {len(chunks)}")
+    
+    # 模块2和模块3将在下一步添加
+    print("\n[模块2/3] 待实现...")
+
+
+if __name__ == "__main__":
+    main()
